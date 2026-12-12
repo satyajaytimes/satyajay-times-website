@@ -10,7 +10,7 @@ test('paginates past an upstream row cap and requests only published articles', 
   const offsets = [];
   const xml = await createSitemap({}, async (url) => {
     assert.equal(url.searchParams.get('is_published'), 'eq.true');
-    assert.equal(url.searchParams.get('select'), 'id,created_at');
+    assert.equal(url.searchParams.get('select'), 'id,created_at,image_url,video_url');
     const offset = Number(url.searchParams.get('offset'));
     offsets.push(offset);
     return response(offset === 0 ? [{ id: firstId }] : offset === 1 ? [{ id: secondId }] : []);
@@ -49,4 +49,17 @@ test('handles an empty publication and rejects invalid upstream data', async () 
     const result = await onRequestGet({ env: {} }, async () => response(invalid));
     assert.equal(result.status, 503);
   }
+});
+
+test('lists each article photo so search engines link it to the article page', async () => {
+  const xml = await createSitemap({}, async (url) => response(Number(url.searchParams.get('offset')) === 0 ? [
+    { id: firstId, image_url: 'https://cdn.example.com/a.jpg?x=1&y=2' },
+    { id: secondId, image_url: '', video_url: 'https://youtu.be/abcdefghijk' },
+    { id: '00000000-0000-0000-0000-000000000003', image_url: null },
+  ] : []));
+  assert.ok(xml.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'));
+  assert.ok(xml.includes(`/article/${firstId}</loc><image:image><image:loc>https://cdn.example.com/a.jpg?x=1&amp;y=2</image:loc></image:image>`));
+  assert.ok(xml.includes(`/article/${secondId}</loc><image:image><image:loc>https://img.youtube.com/vi/abcdefghijk/maxresdefault.jpg</image:loc>`));
+  assert.ok(xml.includes('000000000003</loc></url>'));
+  assert.equal((xml.match(/<image:loc>/g) || []).length, 2);
 });

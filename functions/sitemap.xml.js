@@ -1,3 +1,5 @@
+import { sitemapImageTag } from '../share-meta.mjs';
+
 const SITE_ORIGIN = 'https://satyajaytimes.com';
 const STATIC_PATHS = [
   '/',
@@ -31,7 +33,7 @@ export async function createSitemap(env, fetcher = fetch) {
   // Continue until an empty page: Supabase can impose a smaller row limit.
   while (true) {
     const url = new URL(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/articles`);
-    url.searchParams.set('select', 'id,created_at');
+    url.searchParams.set('select', 'id,created_at,image_url,video_url');
     url.searchParams.set('is_published', 'eq.true');
     url.searchParams.set('order', 'created_at.asc,id.asc');
     url.searchParams.set('limit', String(PAGE_SIZE));
@@ -53,13 +55,13 @@ export async function createSitemap(env, fetcher = fetch) {
       }
       if (seen.has(article.id)) continue;
       seen.add(article.id);
-      entries.push(`  <url><loc>${escapeXml(`${siteOrigin}/article/${article.id}`)}</loc></url>`);
+      entries.push(`  <url><loc>${escapeXml(`${siteOrigin}/article/${article.id}`)}</loc>${sitemapImageTag(siteOrigin, article, escapeXml)}</url>`);
     }
   }
 
   // No lastmod: created_at does not tell us when an existing story was edited.
   return '<?xml version="1.0" encoding="UTF-8"?>\n'
-    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
     + entries.join('\n') + '\n</urlset>\n';
 }
 

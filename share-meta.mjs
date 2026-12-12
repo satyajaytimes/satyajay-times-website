@@ -94,18 +94,21 @@ export function extractVideoThumbnail(videoUrl) {
   return null;
 }
 
-export function articleShareImage(siteOrigin, article) {
+/** The article's own photo (or video thumbnail), or null when it has none. */
+export function articlePhotoUrl(siteOrigin, article) {
   const imageUrl = article?.image_url?.trim();
   if (imageUrl) return absoluteUrl(siteOrigin, imageUrl);
-  
-  // If no image, try video thumbnail
-  const videoUrl = article?.video_url?.trim();
-  if (videoUrl) {
-    const videoThumbnail = extractVideoThumbnail(videoUrl);
-    if (videoThumbnail) return videoThumbnail;
-  }
-  
-  return absoluteUrl(siteOrigin, '/favicon-512.png');
+  return extractVideoThumbnail(article?.video_url?.trim());
+}
+
+export function articleShareImage(siteOrigin, article) {
+  return articlePhotoUrl(siteOrigin, article) || absoluteUrl(siteOrigin, '/favicon-512.png');
+}
+
+/** Sitemap <image:image> tag telling Google which article page a photo belongs to. */
+export function sitemapImageTag(siteOrigin, article, escapeXml) {
+  const photo = articlePhotoUrl(siteOrigin, article);
+  return photo ? `<image:image><image:loc>${escapeXml(photo)}</image:loc></image:image>` : '';
 }
 
 export function buildArticleHeadTags({ siteOrigin, articleId, article }) {
