@@ -49,6 +49,7 @@ export default function Admin({ navigate }) {
           ['articles', 'Articles'],
           ['ticker', 'Breaking News Ticker'],
           ['epaper', 'E-Paper'],
+          ['installs', 'App Installs'],
         ].map(([id, label]) => (
           <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
         ))}
@@ -59,6 +60,7 @@ export default function Admin({ navigate }) {
         {tab === 'articles' && <ArticlesSection />}
         {tab === 'ticker' && <TickerSection />}
         {tab === 'epaper' && <EPaperSection />}
+        {tab === 'installs' && <AppInstallsSection />}
       </section>
     </main>
   );
@@ -346,5 +348,48 @@ function EPaperSection() {
         </div>
       )}
     </>
+  );
+}
+
+/** Number of phones that have installed and opened the app. Only counts, no personal details. */
+function AppInstallsSection() {
+  const [counts, setCounts] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const [all, week] = await Promise.all([
+        supabase.from('app_installs').select('id', { count: 'exact', head: true }),
+        supabase.from('app_installs').select('id', { count: 'exact', head: true }).gte('created_at', weekAgo),
+      ]);
+      if (cancelled) return;
+      const failure = all.error || week.error;
+      if (failure) {
+        setError(/app_installs|does not exist|schema cache/i.test(failure.message || '')
+          ? 'Install counting is not set up yet. Run supabase-migrations/2026-12-13-app-installs.sql in the Supabase SQL editor.'
+          : failure.message || 'Could not load the install count.');
+        return;
+      }
+      setCounts({ total: all.count || 0, week: week.count || 0 });
+    }
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  return (
+    <div className="admin-panel">
+      <h2>App Installs</h2>
+      {error ? <p className="form-error">{error}</p> : null}
+      {!error && !counts ? <p>Loading…</p> : null}
+      {counts ? (
+        <div className="admin-stats">
+          <div className="admin-stat"><span>Total installs</span><b>{counts.total.toLocaleString('en-IN')}</b></div>
+          <div className="admin-stat"><span>Last 7 days</span><b>{counts.week.toLocaleString('en-IN')}</b></div>
+        </div>
+      ) : null}
+      <p className="admin-hint">Counted once per phone, the first time the installed app is opened. Uninstalls are not tracked, so the total only goes up.</p>
+    </div>
   );
 }

@@ -25,7 +25,17 @@ export function articleShareLinks(siteOrigin, articleId, title) {
   };
 }
 
+/** The shareable app link: opens the homepage with the install pop-up. Not a page for search results. */
+export const APP_LINK_PATH = '/app';
+const APP_LINK_METADATA = {
+  title: `${SITE_NAME} ऐप डाउनलोड करें`,
+  description: 'फरीदाबाद, हरियाणा और देश-दुनिया की ताज़ा खबरें अब एक टैप में। मुफ़्त ऐप, प्ले स्टोर की ज़रूरत नहीं।',
+  robots: 'noindex, follow',
+  image: '/icon-512.png',
+};
+
 export function sectionMetadata(pathname) {
+  if (pathname === APP_LINK_PATH) return APP_LINK_METADATA;
   const name = pathname === '/videos' ? 'वीडियो न्यूज़' : SECTION_NAMES[pathname.replace(/^\/category\//, '')];
   return name ? {
     title: `${name} की ताज़ा खबरें | ${SITE_NAME}`,
@@ -252,7 +262,7 @@ export function buildSectionHeadTags({ siteOrigin, pathname }) {
   const metadata = sectionMetadata(pathname);
   if (!metadata) return null;
   return buildShareHeadTags({ ...metadata, canonical: siteOrigin + pathname,
-    image: absoluteUrl(siteOrigin, '/favicon-512.png'), type: 'website' });
+    image: absoluteUrl(siteOrigin, metadata.image || '/favicon-512.png'), type: 'website' });
 }
 
 export function buildPageHeadTags({ siteOrigin, pathname, title, description }) {

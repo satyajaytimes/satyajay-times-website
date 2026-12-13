@@ -569,6 +569,18 @@ a { color: inherit; }
   border-radius: 50%; background: var(--red); color: #fff; font-size: 14px; font-weight: 800;
 }
 .inline-icon { vertical-align: -3px; }
+.install-main { width: 100%; min-height: 52px; margin-top: 16px; font-size: 17px; }
+.install-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; text-align: center; }
+.install-wait { padding: 16px 0 4px; }
+.install-alert {
+  margin: 16px 0 0; padding: 10px 12px; border-radius: 12px;
+  background: #fff6e0; color: #6b4a00; font-size: 15px; font-weight: 700; line-height: 1.5;
+}
+.install-alert + .install-main { margin-top: 10px; }
+.install-done { display: grid; justify-items: center; gap: 2px; padding: 18px 0 4px; text-align: center; }
+.install-done svg { color: #1a7f4b; }
+.install-done p { margin: 4px 0 0; font-size: 15px; line-height: 1.5; }
+.install-done b { font-size: 17px; }
 @keyframes slidedown { from { transform: translateY(-100%); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes slideup { from { transform: translateY(100%); } }
@@ -655,6 +667,14 @@ a { color: inherit; }
   color: var(--navy);
   font-size: 24px;
 }
+.admin-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+.admin-stat {
+  display: grid; gap: 4px; min-width: 200px; padding: 20px 24px;
+  border: 1px solid #e6e1d6; border-radius: 14px; background: #fff;
+}
+.admin-stat span { color: #6b6b70; font-size: 15px; font-weight: 700; }
+.admin-stat b { color: var(--navy); font-size: 44px; line-height: 1.1; }
+.admin-hint { max-width: 620px; color: #6b6b70; font-size: 15px; line-height: 1.6; }
 .admin-form {
   display: grid;
   max-width: 720px;

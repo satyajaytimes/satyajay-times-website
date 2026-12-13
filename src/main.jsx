@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Download, EllipsisVertical, Facebook, Headset, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Share, Twitter, X, Youtube } from 'lucide-react';
+import { ChevronLeft, Download, Facebook, Headset, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Twitter, X, Youtube } from 'lucide-react';
 import ProtectedRoute from './components/ProtectedRoute';
 import { getPublishedArticles, getEPapers, getTicker } from './lib/api';
 import Login from './pages/Login';
@@ -12,13 +12,15 @@ import ArticleDetail from './pages/ArticleDetail';
 import ManagedMeta from './components/ManagedMeta';
 import Dialog from './components/Dialog';
 import { GridSkeleton, LatestList, StoryCard, StorySection } from './components/StoryCard';
-import { sectionMetadata, categoryPath } from '../share-meta.mjs';
+import { APP_LINK_PATH, sectionMetadata, categoryPath } from '../share-meta.mjs';
 import { HomeSocialMetaHelmet } from './components/SocialShareMeta';
 import { searchArticles } from './lib/search';
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './lib/siteMeta';
 import { formatWeatherLabel, useWeather } from './lib/weather';
 import { initializeWebPush } from './lib/webPush.mjs';
-import { installPlatform, useInstall } from './lib/install';
+import { countAppOpen, isRunningAsApp, useInstall } from './lib/install';
+import { supabase } from './lib/supabase';
+import AppInstallDialog from './components/AppInstallDialog';
 import './style.css';
 
 const logo = '/satyajay-logo.jpg';
@@ -59,8 +61,11 @@ function AppShell() {
   const [popup, setPopup] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  // The shared link satyajaytimes.com/app opens the homepage with the app pop-up; normal visits never show it.
+  const [installHelpOpen, setInstallHelpOpen] = useState(() => window.location.pathname === APP_LINK_PATH && !isRunningAsApp());
   const install = useInstall();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [epaper, setEPaper] = useState(defaultEPaper);
   // null while loading, so pages show placeholders instead of sample stories.
   const [siteArticles, setSiteArticles] = useState(null);
@@ -101,6 +106,19 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    countAppOpen(supabase);
+  }, []);
+
+  useEffect(() => {
+    if (pathname !== APP_LINK_PATH) return;
+    // Already installed: go straight to the news.
+    if (install.installed) navigate('/', { replace: true });
+    else setInstallHelpOpen(true);
+  }, [pathname, install.installed, navigate]);
+
+  useEffect(() => {
+    // The app link shows its own pop-up; don't stack the e-paper pop-up on top.
+    if (window.location.pathname === APP_LINK_PATH) return undefined;
     const last = Number(localStorage.getItem('sjt_epaper_popup_seen') || 0);
     if (Date.now() - last > 10 * 60 * 60 * 1000) {
       const id = setTimeout(() => setPopup(true), 600);
@@ -111,6 +129,12 @@ function AppShell() {
   function closeEPaper() {
     localStorage.setItem('sjt_epaper_popup_seen', String(Date.now()));
     setPopup(false);
+  }
+
+  function closeInstallHelp() {
+    setInstallHelpOpen(false);
+    // Closing the link's pop-up leaves the reader on the normal homepage address.
+    if (pathname === APP_LINK_PATH) navigate('/', { replace: true });
   }
 
   async function startInstall() {
@@ -126,7 +150,7 @@ function AppShell() {
   }
 
   const latest = siteArticles ? siteArticles.slice(0, 8) : null;
-  const isArticle = useLocation().pathname.startsWith('/article/');
+  const isArticle = pathname.startsWith('/article/');
 
   return (
     <>
@@ -140,6 +164,7 @@ function AppShell() {
       <main id="main" className="site-main">
         <Routes>
           <Route path="/" element={<HomePage articles={siteArticles} failed={articlesFailed} />} />
+          <Route path={APP_LINK_PATH} element={<HomePage articles={siteArticles} failed={articlesFailed} socialMeta={false} />} />
           <Route path="/category/:slug" element={<CategoryPage articles={siteArticles} latest={latest} failed={articlesFailed} />} />
           <Route path="/videos" element={<VideosPage articles={siteArticles} latest={latest} failed={articlesFailed} />} />
           <Route path="/article/:id" element={<ArticleDetail />} />
@@ -151,7 +176,7 @@ function AppShell() {
       <TabBar onOpenEPaper={() => setPopup(true)} onOpenCategories={() => setCategoriesOpen(true)} onOpenSearch={openSearch} />
       {categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}
       {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
-      {installHelpOpen && <InstallHelp onClose={() => setInstallHelpOpen(false)} />}
+      {installHelpOpen && <AppInstallDialog onClose={closeInstallHelp} />}
       {popup && <EPaperPopup epaper={epaper} onClose={closeEPaper} />}
     </>
   );
@@ -185,10 +210,10 @@ function AppShellOtherRoutesMetaHelmet() {
   const metadata = sectionMetadata(pathname) || { title: HOME_TITLE, description: HOME_DESCRIPTION };
 
   const canonical = `${SITE_ORIGIN}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
-  const ogImage = absoluteUrl('/favicon-512.png');
+  const ogImage = absoluteUrl(metadata.image || '/favicon-512.png');
 
   return (
-    <ManagedMeta robots={pathname === '/search' ? 'noindex, follow' : undefined}>
+    <ManagedMeta robots={metadata.robots || (pathname === '/search' ? 'noindex, follow' : undefined)}>
       <title>{metadata.title}</title>
       <meta name="description" content={metadata.description} />
       <link rel="canonical" href={canonical} />
@@ -210,10 +235,10 @@ function AppShellOtherRoutesMetaHelmet() {
 
 /* ---------- Pages ---------- */
 
-function HomePage({ articles, failed }) {
+function HomePage({ articles, failed, socialMeta = true }) {
   return (
     <>
-      <HomeSocialMetaHelmet />
+      {socialMeta ? <HomeSocialMetaHelmet /> : null}
       <div className="container page">
         <h1 className="visually-hidden">सत्यजय टाइम्स — ताज़ा हिंदी समाचार</h1>
         {articles === null ? <HomeSkeleton /> : articles.length ? <HomeContent articles={articles} /> : <LoadProblem failed={failed} />}
@@ -582,45 +607,6 @@ function SearchSheet({ onClose }) {
       <div className="sheet-chips">
         {navItems.slice(1).map((item) => <Link key={item.to} to={item.to} className="cat-link" onClick={onClose}>{item.label}</Link>)}
       </div>
-    </Dialog>
-  );
-}
-
-function InstallHelp({ onClose }) {
-  const platform = installPlatform();
-  const steps = {
-    ios: [
-      <>Safari में नीचे <b>शेयर</b> बटन <Share size={17} aria-label="शेयर" className="inline-icon" /> दबाएँ</>,
-      <>सूची में <b>“Add to Home Screen”</b> / <b>“होम स्क्रीन में जोड़ें”</b> चुनें</>,
-      <>ऊपर दाईं ओर <b>Add / जोड़ें</b> दबाएँ</>,
-    ],
-    'in-app': [
-      <>ऊपर दाईं ओर <b>⋮</b> या <b>…</b> मेन्यू दबाएँ</>,
-      <><b>“ब्राउज़र में खोलें”</b> / <b>“Open in Chrome”</b> चुनें</>,
-      <>वहाँ यह पेज खुलने पर फिर से <b>ऐप डाउनलोड</b> दबाएँ</>,
-    ],
-    other: [
-      <>ब्राउज़र में ऊपर दाईं ओर <b>मेन्यू</b> <EllipsisVertical size={17} aria-label="मेन्यू" className="inline-icon" /> दबाएँ</>,
-      <><b>“ऐप इंस्टॉल करें”</b> / <b>“Add to Home screen”</b> चुनें</>,
-      <><b>इंस्टॉल</b> दबाकर पुष्टि करें</>,
-    ],
-  }[platform];
-  return (
-    <Dialog label="ऐप डाउनलोड करें" onClose={onClose} className="popup install-help">
-      <div className="dialog-head">
-        <div>
-          <span className="dialog-kicker">मुफ़्त · प्ले स्टोर की ज़रूरत नहीं</span>
-          <h2>सत्यजय टाइम्स ऐप डाउनलोड करें</h2>
-        </div>
-        <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="बंद करें"><X size={22} aria-hidden="true" /></button>
-      </div>
-      <div className="install-app">
-        <img src="/icon-192.png" alt="" width="56" height="56" />
-        <div><b>सत्यजय टाइम्स</b><span>होम स्क्रीन से एक टैप में ताज़ा खबरें</span></div>
-      </div>
-      <ol className="install-steps">
-        {steps.map((step, index) => <li key={index}><span className="step-num" aria-hidden="true">{index + 1}</span><span>{step}</span></li>)}
-      </ol>
     </Dialog>
   );
 }

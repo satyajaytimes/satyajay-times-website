@@ -54,6 +54,16 @@ create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public
 as $$ select exists (select 1 from public.admins where user_id = auth.uid()) $$;
 
+-- App install count: one row per phone the first time it opens the installed app. Only the time is stored.
+create table if not exists public.app_installs (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now()
+);
+alter table public.app_installs enable row level security;
+create policy "Anyone records an app install" on public.app_installs for insert to anon, authenticated
+  with check (created_at between now() - interval '1 minute' and now() + interval '1 minute');
+create policy "Admins read app installs" on public.app_installs for select to authenticated using (public.is_admin());
+
 -- RLS: public can read published/active content; only admins manage content.
 alter table articles enable row level security;
 alter table ticker enable row level security;
