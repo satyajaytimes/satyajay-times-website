@@ -83,6 +83,7 @@ test('SDK errors do not break the page', async (t) => {
 });
 
 test('public service worker imports the supplied v16 SDK', () => {
-  assert.equal(readFileSync(new URL('../public/OneSignalSDKWorker.js', import.meta.url), 'utf8').trim(),
+  // The file also holds the no-internet page code; OneSignal must still load first.
+  assert.equal(readFileSync(new URL('../public/OneSignalSDKWorker.js', import.meta.url), 'utf8').split('\n')[0],
     'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");');
 });

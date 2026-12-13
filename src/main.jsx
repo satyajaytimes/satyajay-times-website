@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Download, Facebook, Headset, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Twitter, X, Youtube } from 'lucide-react';
+import { ChevronLeft, Download, Facebook, Headset, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Twitter, WifiOff, X, Youtube } from 'lucide-react';
 import ProtectedRoute from './components/ProtectedRoute';
 import { getPublishedArticles, getEPapers, getTicker } from './lib/api';
 import Login from './pages/Login';
@@ -109,6 +109,8 @@ function AppShell() {
     countAppOpen(supabase);
   }, []);
 
+  useEffect(() => registerOfflinePage(), []);
+
   useEffect(() => {
     if (pathname !== APP_LINK_PATH) return;
     // Already installed: go straight to the news.
@@ -174,6 +176,7 @@ function AppShell() {
       </main>
       <Footer />
       <TabBar onOpenEPaper={() => setPopup(true)} onOpenCategories={() => setCategoriesOpen(true)} onOpenSearch={openSearch} />
+      <OfflineBar />
       {categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}
       {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
       {installHelpOpen && <AppInstallDialog onClose={closeInstallHelp} />}
@@ -492,6 +495,42 @@ function Ticker({ tickers }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Save the no-internet page on the phone, so it shows instead of the browser's error page.
+ * It shares OneSignal's worker file, because a site can have only one worker for all its pages.
+ */
+function registerOfflinePage() {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return undefined;
+  const register = () => navigator.serviceWorker.register('/OneSignalSDKWorker.js', { scope: '/' })
+    .catch((error) => console.warn('Offline page could not be saved.', error));
+  if (document.readyState === 'complete') { register(); return undefined; }
+  window.addEventListener('load', register, { once: true });
+  return () => window.removeEventListener('load', register);
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return online;
+}
+
+function OfflineBar() {
+  const online = useOnline();
+  return (
+    <div className="offline-region" role="status" aria-live="polite">
+      {!online && <div className="offline-bar"><WifiOff size={20} aria-hidden="true" />इंटरनेट नहीं है, नई खबरें नहीं खुलेंगी</div>}
     </div>
   );
 }

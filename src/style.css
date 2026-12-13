@@ -889,3 +889,11 @@ a { color: inherit; }
     flex-basis: 100%;
   }
 }
+
+/* Shown while the internet is off */
+.offline-region { position: fixed; right: 0; bottom: calc(76px + env(safe-area-inset-bottom)); left: 0; z-index: 65; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.offline-bar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 440px; padding: 10px 14px; border-radius: 12px; background: #1d1d1f; color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); animation: offline-in .2s ease-out; }
+.offline-bar svg { flex: none; color: #ff8a7a; }
+@keyframes offline-in { from { opacity: 0; transform: translateY(8px); } }
+@media (min-width: 768px) { .offline-region { bottom: 24px; } }
+@media (prefers-reduced-motion: reduce) { .offline-bar { animation: none; } }
