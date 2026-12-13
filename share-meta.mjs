@@ -325,13 +325,14 @@ export function injectArticleContent(html, { siteOrigin, article }) {
   }).format(date))} IST</time>`;
   const paragraphs = String(article.content || '').replace(/\r\n?/g, '\n').split(/\n{2,}/)
     .filter((paragraph) => paragraph.trim()).map((paragraph) => `<p style="white-space:pre-line">${e(paragraph)}</p>`).join('\n');
-  const content = `<main><section class="page-grid" style="grid-template-columns:1fr"><article class="card article-detail">
-    <img src="${e(articleShareImage(siteOrigin, article))}" alt="${e(article.title)}" />
-    <div class="article-reading"><nav class="article-breadcrumbs" aria-label="आप यहाँ हैं"><a href="/">होम</a>${category ? ` / <a href="${category}">${e(article.category)}</a>` : ''}</nav><p class="category">${e(article.category || '')}</p>
+  // Mirrors the React article layout so the page does not jump when the app starts.
+  const content = `<main id="main" class="site-main"><div class="container page article-page"><article class="article-detail">
+    <header class="article-header"><nav class="article-breadcrumbs" aria-label="आप यहाँ हैं"><a href="/">होम</a>${category ? ` › <a href="${category}">${e(article.category)}</a>` : ''}</nav>
     <h1>${e(article.title)}</h1>${article.caption ? `<p class="story-caption">${e(article.caption)}</p>` : ''}
-    <small>${published}${article.author ? ` · ${e(article.author)}` : ''}</small>
-    <div class="article-content">${paragraphs}</div>${category ? `<p class="more-category"><a href="${category}">${e(article.category)} की और खबरें पढ़ें</a></p>` : ''}</div>
-    </article></section></main>`;
+    <div class="byline"><div class="byline-text"><span class="byline-name">${e(article.author || SITE_NAME)}</span><span class="byline-meta">${published}</span></div></div></header>
+    <figure class="article-figure"><img src="${e(articleShareImage(siteOrigin, article))}" alt="${e(article.title)}" /></figure>
+    <div class="article-body"><div class="article-content">${paragraphs}</div>${category ? `<p class="more-category"><a href="${category}">${e(article.category)} की और खबरें पढ़ें</a></p>` : ''}</div>
+    </article></div></main>`;
   const bootstrap = JSON.stringify(article).replace(/</g, '\\u003c');
   return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${content}</div><script id="sjt-article-data" type="application/json">${bootstrap}</script>`);
 }

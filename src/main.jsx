@@ -1,41 +1,31 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Clock3, Download, Facebook, Instagram, Mail, MapPin, Newspaper, Phone, Search, Twitter, X, Youtube } from 'lucide-react';
+import { ChevronLeft, Download, Facebook, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Twitter, X, Youtube } from 'lucide-react';
 import ProtectedRoute from './components/ProtectedRoute';
 import { getPublishedArticles, getEPapers, getTicker } from './lib/api';
 import Login from './pages/Login';
 import AdminPage from './pages/Admin';
 import ArticleDetail from './pages/ArticleDetail';
 import ManagedMeta from './components/ManagedMeta';
+import Dialog from './components/Dialog';
+import { GridSkeleton, LatestList, StoryCard, StorySection } from './components/StoryCard';
 import { sectionMetadata, categoryPath } from '../share-meta.mjs';
 import { HomeSocialMetaHelmet } from './components/SocialShareMeta';
 import { searchArticles } from './lib/search';
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './lib/siteMeta';
-import { formatRelativeTime, getArticleTimestamp } from './lib/time';
 import { formatWeatherLabel, useWeather } from './lib/weather';
 import { initializeWebPush } from './lib/webPush.mjs';
 import './style.css';
 
 const logo = '/satyajay-logo.jpg';
+const PHONE_DISPLAY = '+91 96433 11765';
+const PHONE_LINK = 'tel:+919643311765';
+const EMAIL = 'sjtfaridabad@gmail.com';
+const PAGE_SIZE = 12;
 
-const seedArticles = [
-  { id: '1', title: 'फरीदाबाद में विकास कार्यों की समीक्षा, अधिकारियों को समय सीमा में काम पूरा करने के निर्देश', category: 'फरीदाबाद', caption: 'नगर निगम और जिला प्रशासन की संयुक्त बैठक में जनहित के मुद्दों पर तेज कार्रवाई का भरोसा।', image_url: '/news-images/faridabad.svg', author: 'सत्यजय संवाददाता', is_breaking: true, is_featured: true, is_published: true },
-  { id: '2', title: 'हरियाणा में शिक्षा सुधार अभियान तेज, सरकारी स्कूलों में नई सुविधाओं पर जोर', category: 'हरियाणा', caption: 'विद्यालयों में डिजिटल कक्षाएं, पुस्तकालय और खेल सुविधाओं को मजबूत करने की तैयारी।', image_url: '/news-images/farmers.svg', author: 'राजेश शर्मा', is_breaking: true, is_published: true },
-  { id: '3', title: 'भारत ने रोमांचक मुकाबले में जीत दर्ज की, युवा बल्लेबाज बने हीरो', category: 'क्रिकेट', caption: 'अंतिम ओवर तक चले मुकाबले में टीम इंडिया ने शानदार प्रदर्शन किया।', image_url: '/news-images/cricket.svg', author: 'स्पोर्ट्स डेस्क', is_breaking: true, is_published: true },
-  { id: '4', title: 'मनोरंजन जगत में नई फिल्म की घोषणा, हरियाणा के कलाकारों को मिला मौका', category: 'मनोरंजन', caption: 'स्थानीय प्रतिभाओं को बड़े मंच पर लाने की कोशिश को सराहना मिली।', image_url: '/news-images/entertainment.svg', author: 'मनोरंजन ब्यूरो', is_published: true },
-  { id: '5', title: 'वैश्विक बाजारों में हलचल, एशियाई अर्थव्यवस्थाओं पर नजर', category: 'अंतर्राष्ट्रीय', caption: 'विशेषज्ञों ने निवेशकों को सतर्क रणनीति अपनाने की सलाह दी।', image_url: '/news-images/international.svg', author: 'विदेश डेस्क', is_published: true },
-  { id: '6', title: 'दिल्ली-एनसीआर में प्रदूषण नियंत्रण के लिए नई कार्ययोजना लागू', category: 'राष्ट्रीय', caption: 'वाहन, निर्माण और औद्योगिक गतिविधियों की निगरानी के लिए संयुक्त टीमें बनेंगी।', image_url: '/news-images/national.svg', author: 'नेशनल डेस्क', is_published: true },
-];
-
-const seedTickers = [
-  { text: 'फरीदाबाद में आज सफाई अभियान के लिए विशेष टीमें तैनात', is_active: true, display_order: 1 },
-  { text: 'हरियाणा सरकार ने नागरिक सेवाओं की समीक्षा बैठक बुलाई', is_active: true, display_order: 2 },
-  { text: 'क्रिकेट में भारत की शानदार जीत पर प्रशंसकों में उत्साह', is_active: true, display_order: 3 },
-];
-
-const defaultEPaper = { title: 'आज का अखबार - 9 मई 2026', issue_date: '2026-05-09', image_url: '/epaper-cover.svg', pdf_url: '#', is_active: true };
+const defaultEPaper = { title: 'आज का अखबार', issue_date: '', image_url: '/epaper-cover.svg', pdf_url: '#', is_active: true };
 
 const socialLinks = [['Facebook', 'https://facebook.com/satyajaytimes', Facebook], ['YouTube', 'https://youtube.com/@SatyajayT', Youtube], ['Instagram', 'https://instagram.com/satyajaytimes', Instagram], ['Twitter', 'https://twitter.com/SatyajayT', Twitter]];
 
@@ -59,16 +49,18 @@ const slugToCategory = {
   antarrashtriya: 'अंतर्राष्ट्रीय',
 };
 
+const HOME_SECTIONS = ['फरीदाबाद', 'हरियाणा', 'राष्ट्रीय', 'अंतर्राष्ट्रीय', 'क्रिकेट', 'मनोरंजन'];
+
 function AppShell() {
-  const [query, setQuery] = useState('');
-  const [now, setNow] = useState(new Date());
   const [popup, setPopup] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [epaper, setEPaper] = useState(defaultEPaper);
-  const [siteArticles, setSiteArticles] = useState(seedArticles);
-  const [latestSidebarArticles, setLatestSidebarArticles] = useState(() =>
-    seedArticles.filter((item) => item.is_published !== false).slice(0, 10),
-  );
-  const [tickers, setTickers] = useState(seedTickers);
+  // null while loading, so pages show placeholders instead of sample stories.
+  const [siteArticles, setSiteArticles] = useState(null);
+  const [articlesFailed, setArticlesFailed] = useState(false);
+  const [tickers, setTickers] = useState([]);
+  const weatherLabel = formatWeatherLabel(useWeather());
+  const today = useMemo(() => new Intl.DateTimeFormat('hi-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()), []);
 
   useEffect(() => {
     if (popup) return;
@@ -78,19 +70,17 @@ function AppShell() {
   }, [popup]);
 
   useEffect(() => {
-    const tick = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(tick);
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
     const reportError = (error) => console.warn(error.message);
     // Render each section as soon as its own request completes.
     getPublishedArticles().then((articles) => {
+      if (!cancelled) setSiteArticles(articles);
+    }).catch((error) => {
+      reportError(error);
       if (cancelled) return;
-      setSiteArticles(articles);
-      setLatestSidebarArticles(articles.slice(0, 10));
-    }).catch(reportError);
+      setArticlesFailed(true);
+      setSiteArticles([]);
+    });
     getTicker().then((rows) => {
       if (cancelled) return;
       setTickers(rows.filter((item) => item.is_active !== false));
@@ -111,24 +101,36 @@ function AppShell() {
     }
   }, []);
 
+  function closeEPaper() {
+    localStorage.setItem('sjt_epaper_popup_seen', String(Date.now()));
+    setPopup(false);
+  }
+
+  const latest = siteArticles ? siteArticles.slice(0, 8) : null;
+  const isArticle = useLocation().pathname.startsWith('/article/');
+
   return (
     <>
+      <a className="skip-link" href="#main">मुख्य सामग्री पर जाएँ</a>
       <AppShellOtherRoutesMetaHelmet />
-      <Header now={now} query={query} setQuery={setQuery} />
+      <Header today={today} weatherLabel={weatherLabel} onOpenEPaper={() => setPopup(true)} />
+      <CategoryNav />
       <Ticker tickers={tickers} />
-      <main>
-        <section className="epaper-strip"><button onClick={() => setPopup(true)}><Newspaper /> 📰 आज का अखबार</button></section>
+      {isArticle ? null : <div className="container mobile-dateline"><span>{today}</span><span>{weatherLabel}</span></div>}
+      <main id="main" className="site-main">
         <Routes>
-          <Route path="/" element={<HomePage articles={siteArticles} latestArticles={latestSidebarArticles} />} />
-          <Route path="/category/:slug" element={<CategoryPage articles={siteArticles} latestArticles={latestSidebarArticles} />} />
-          <Route path="/videos" element={<VideosPage articles={siteArticles} latestArticles={latestSidebarArticles} />} />
+          <Route path="/" element={<HomePage articles={siteArticles} failed={articlesFailed} />} />
+          <Route path="/category/:slug" element={<CategoryPage articles={siteArticles} latest={latest} failed={articlesFailed} />} />
+          <Route path="/videos" element={<VideosPage articles={siteArticles} latest={latest} failed={articlesFailed} />} />
           <Route path="/article/:id" element={<ArticleDetail />} />
-          <Route path="/search" element={<SearchPage articles={siteArticles} latestArticles={latestSidebarArticles} />} />
+          <Route path="/search" element={<SearchPage articles={siteArticles} latest={latest} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       <Footer />
-      {popup && <EPaperPopup epaper={epaper} onClose={() => { localStorage.setItem('sjt_epaper_popup_seen', String(Date.now())); setPopup(false); }} />}
+      <TabBar onOpenEPaper={() => setPopup(true)} onOpenCategories={() => setCategoriesOpen(true)} />
+      {categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}
+      {popup && <EPaperPopup epaper={epaper} onClose={closeEPaper} />}
     </>
   );
 }
@@ -184,29 +186,107 @@ function AppShellOtherRoutesMetaHelmet() {
   );
 }
 
-function HomePage({ articles, latestArticles }) {
+/* ---------- Pages ---------- */
+
+function HomePage({ articles, failed }) {
   return (
     <>
       <HomeSocialMetaHelmet />
-      <NewsLayout articles={articles} mainArticles={articles} latestArticles={latestArticles} />
+      <div className="container page">
+        <h1 className="visually-hidden">सत्यजय टाइम्स — ताज़ा हिंदी समाचार</h1>
+        {articles === null ? <HomeSkeleton /> : articles.length ? <HomeContent articles={articles} /> : <LoadProblem failed={failed} />}
+      </div>
     </>
   );
 }
 
-function CategoryPage({ articles, latestArticles }) {
+function HomeContent({ articles }) {
+  const [hero, ...others] = articles;
+  const breaking = articles.filter((item) => item.is_breaking).slice(0, 6);
+  return (
+    <>
+      <section className="top-stories" aria-label="मुख्य खबरें">
+        <div className="top-hero"><StoryCard article={hero} variant="hero" headingLevel={2} showSummary priority /></div>
+        <div className="top-side">
+          {others.slice(0, 2).map((item) => <StoryCard key={item.id} article={item} variant="stack" />)}
+        </div>
+        <LatestList articles={others.slice(2, 9)} />
+      </section>
+      <StorySection title="ब्रेकिंग न्यूज़" articles={breaking} />
+      {HOME_SECTIONS.map((category) => (
+        <StorySection
+          key={category}
+          className="home-section"
+          title={category}
+          to={categoryPath(category)}
+          articles={articles.filter((item) => item.category === category).slice(0, 6)}
+        />
+      ))}
+    </>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="top-stories" aria-busy="true" aria-label="खबरें लोड हो रही हैं">
+      <div className="skeleton sk-hero" />
+      <div className="top-side"><div className="skeleton sk-card" /><div className="skeleton sk-card" /></div>
+      <div className="skeleton sk-list" />
+    </div>
+  );
+}
+
+function LoadProblem({ failed, text = 'अभी कोई खबर उपलब्ध नहीं है।' }) {
+  if (!failed) return <p className="empty-state">{text}</p>;
+  return (
+    <div className="empty-state">
+      <p>खबरें लोड नहीं हो सकीं। कृपया इंटरनेट जाँचकर दोबारा कोशिश करें।</p>
+      <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>दोबारा कोशिश करें</button>
+    </div>
+  );
+}
+
+/** Category, video and search results share this layout: grid plus "ताज़ा खबरें". */
+function ListingPage({ title, articles, latest, failed, emptyText, hideTags = false, children }) {
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  useEffect(() => setVisible(PAGE_SIZE), [title]);
+  return (
+    <div className="container page listing-layout">
+      <div className={`listing-main ${hideTags ? 'hide-tags' : ''}`}>
+        <h1 className="page-title">{title}</h1>
+        {children}
+        {articles === null ? <GridSkeleton /> : articles.length ? (
+          <>
+            <div className="story-grid">
+              {articles.slice(0, visible).map((item) => <StoryCard key={item.id} article={item} />)}
+            </div>
+            {visible < articles.length ? (
+              <div className="load-more">
+                <button type="button" className="btn btn-outline" onClick={() => setVisible((count) => count + PAGE_SIZE)}>और खबरें देखें</button>
+              </div>
+            ) : null}
+          </>
+        ) : <LoadProblem failed={failed} text={emptyText} />}
+      </div>
+      <LatestList articles={latest} />
+    </div>
+  );
+}
+
+function CategoryPage({ articles, latest, failed }) {
   const { slug } = useParams();
   const category = slugToCategory[slug];
   if (!category) return <Navigate to="/" replace />;
-  const filtered = articles.filter((item) => item.category === category);
-  return <NewsLayout articles={articles} mainArticles={filtered} heading={category} latestArticles={latestArticles} />;
+  const filtered = articles ? articles.filter((item) => item.category === category) : null;
+  return <ListingPage title={category} articles={filtered} latest={latest} failed={failed} hideTags emptyText="इस सेक्शन में अभी कोई खबर उपलब्ध नहीं है।" />;
 }
 
-function VideosPage({ articles, latestArticles }) {
-  const filtered = articles.filter((item) => item.category === 'वीडियो न्यूज़' || item.video_url);
-  return <NewsLayout articles={articles} mainArticles={filtered} heading="वीडियो न्यूज़" latestArticles={latestArticles} />;
+function VideosPage({ articles, latest, failed }) {
+  const filtered = articles ? articles.filter((item) => item.category === 'वीडियो न्यूज़' || item.video_url) : null;
+  return <ListingPage title="वीडियो न्यूज़" articles={filtered} latest={latest} failed={failed} emptyText="अभी कोई वीडियो खबर उपलब्ध नहीं है।" />;
 }
 
-function SearchPage({ articles, latestArticles }) {
+function SearchPage({ articles, latest }) {
   const [searchParams] = useSearchParams();
   const query = searchParams.get('q') || '';
   const [searchableArticles, setSearchableArticles] = useState(null);
@@ -218,120 +298,223 @@ function SearchPage({ articles, latestArticles }) {
     }).catch(() => { if (!cancelled) setSearchFailed(true); });
     return () => { cancelled = true; };
   }, []);
-  const results = useMemo(() => searchArticles(searchableArticles || articles, query), [searchableArticles, articles, query]);
+  const pool = searchableArticles || articles;
+  const results = useMemo(() => (pool && query ? searchArticles(pool, query) : []), [pool, query]);
+  let emptyText = 'खबर खोजने के लिए ऊपर कोई शब्द लिखें।';
+  if (query) emptyText = searchableArticles ? 'कोई परिणाम नहीं मिला। दूसरे शब्द से खोजें।' : searchFailed ? 'पूरी खोज लोड नहीं हो सकी। कृपया दोबारा कोशिश करें।' : 'खोज जारी है...';
 
   return (
-    <section className="page-grid">
-      <div>
-        <h1 className="section-title page-heading">
-          {query ? `खोज परिणाम: ${query}` : 'खोज परिणाम'}
-        </h1>
-        {results.length ? (
-          <div className="cards">
-            {results.map((item) => (
-              <Card key={item.id} article={item} />
-            ))}
-          </div>
-        ) : (
-          <p className="empty-state">{searchableArticles ? 'कोई परिणाम नहीं मिला' : searchFailed ? 'पूरी खोज लोड नहीं हो सकी। कृपया दोबारा कोशिश करें।' : 'खोज जारी है...'}</p>
-        )}
-      </div>
-      <aside className="latest">
-        <h2>ताज़ा खबरें</h2>
-        {latestArticles.map((item) => (
-          <Card key={item.id} article={item} small />
-        ))}
-      </aside>
-    </section>
+    <ListingPage
+      title={query ? `खोज परिणाम: ${query}` : 'खबरें खोजें'}
+      articles={query && !pool ? null : results}
+      latest={latest}
+      emptyText={emptyText}
+    >
+      <SearchForm key={query} initial={query} className="page-search" autoFocus={!query} />
+    </ListingPage>
   );
 }
 
-function NewsLayout({ articles, mainArticles, heading, latestArticles }) {
-  const visibleArticles = mainArticles.length ? mainArticles : [];
-  return (
-    <section className="page-grid">
-      <div>
-        {heading ? <h1 className="section-title page-heading">{heading}</h1> : (
-          <section className="lead-grid">
-            <Lead article={articles[0]} large />
-            <div className="side-leads"><Lead article={articles[1]} /><Lead article={articles[2]} /></div>
-          </section>
-        )}
-        {!heading && <h2 className="section-title">ब्रेकिंग न्यूज़</h2>}
-        {!heading && <div className="cards">{articles.filter((item) => item.is_breaking).slice(0, 6).map((item) => <Card key={item.id} article={item} />)}</div>}
-        {heading ? (
-          visibleArticles.length ? <div className="cards">{visibleArticles.map((item) => <Card key={item.id} article={item} />)}</div> : <p className="empty-state">इस सेक्शन में अभी कोई खबर उपलब्ध नहीं है।</p>
-        ) : ['फरीदाबाद', 'हरियाणा', 'राष्ट्रीय', 'अंतर्राष्ट्रीय', 'क्रिकेट', 'मनोरंजन'].map((cat) => (
-          <section key={cat}><div className="section-heading"><h2 className="section-title">{cat}</h2><Link to={categoryPath(cat)}>सभी खबरें देखें</Link></div><div className="cards">{articles.filter((item) => item.category === cat).slice(0, 6).map((item) => <Card key={item.id} article={item} />)}</div></section>
-        ))}
-      </div>
-      <aside className="latest">
-        <h2>ताज़ा खबरें</h2>
-        {latestArticles.map((item) => (
-          <Card key={item.id} article={item} small />
-        ))}
-      </aside>
-    </section>
-  );
-}
+/* ---------- Shell parts ---------- */
 
-function Header({ now, query, setQuery }) {
-  const date = new Intl.DateTimeFormat('hi-IN', { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
-  const time = new Intl.DateTimeFormat('hi-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now);
+function SearchForm({ initial = '', className = '', autoFocus = false }) {
   const navigate = useNavigate();
-  const weather = useWeather();
-  const weatherLabel = formatWeatherLabel(weather);
-
-  function handleSearchSubmit(event) {
+  const [value, setValue] = useState(initial);
+  function submit(event) {
     event.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+    const trimmed = value.trim();
+    if (trimmed) navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+  }
+  return (
+    <form className={`search-box ${className}`} role="search" onSubmit={submit}>
+      <Search size={19} aria-hidden="true" />
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder="खबरें, शहर या विषय खोजें"
+        aria-label="खबरें खोजें"
+        enterKeyHint="search"
+        autoFocus={autoFocus}
+      />
+      <button type="submit" className="search-submit">खोजें</button>
+    </form>
+  );
+}
+
+function SocialLinks({ size = 20, labeled = false, className = '' }) {
+  return (
+    <div className={`social-links ${className}`}>
+      {socialLinks.map(([label, href, Icon]) => (
+        <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={labeled ? undefined : label} className="social-link">
+          <Icon size={size} aria-hidden="true" />
+          {labeled ? <span>{label}</span> : null}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function Header({ today, weatherLabel, onOpenEPaper }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isArticle = pathname.startsWith('/article/');
+
+  function goBack() {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/');
   }
 
-  return <header><div className="topbar"><div><span className="live-dot" /> <b>लाइव</b> <b>सत्य का प्रहरी आपके हाथ</b></div><div><span className="weather">{weatherLabel}</span><Clock3 size={16} /> <b>{time}</b> <b>{date}</b></div></div><div className="masthead"><img src={logo} /><div className="brand"><h1>सत्यजय टाइम्स</h1><p>Satyajay Times</p><strong>➻ हिंदी दैनिक समाचार पत्र</strong></div><div className="header-actions"><div className="header-socials">{socialLinks.map(([label, href, Icon]) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}><Icon size={22} /></a>)}</div><form onSubmit={handleSearchSubmit} className="search"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="खोजें..." /><Search /></form><a className="header-contact" href="tel:+919643311765"><Phone size={17} /> संपर्क करें: +91 9643311765</a></div><div className="date-box"><b>तारीख {date}</b><b>समय {time}</b></div></div><nav>{navItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'}>{item.label}</NavLink>)}</nav></header>;
+  return (
+    <header className="site-header">
+      <div className="utility-bar">
+        <div className="container utility-inner">
+          <span className="utility-info"><span>{today}</span><span>{weatherLabel}</span></span>
+          <span className="utility-links">
+            <SocialLinks size={16} />
+            <a href={PHONE_LINK} className="utility-phone"><Phone size={14} aria-hidden="true" /> {PHONE_DISPLAY}</a>
+          </span>
+        </div>
+      </div>
+      <div className="masthead">
+        <div className="container masthead-inner">
+          {isArticle ? (
+            <button type="button" className="icon-btn back-btn" onClick={goBack} aria-label="पिछले पेज पर जाएँ"><ChevronLeft size={26} aria-hidden="true" /></button>
+          ) : null}
+          <Link to="/" className="brand-link" aria-label="सत्यजय टाइम्स होम पेज">
+            <img src={logo} alt="" width="64" height="64" className="brand-logo" />
+            <span className="brand-text">
+              <span className="brand-name">सत्यजय टाइम्स</span>
+              <span className="brand-tagline">हिंदी दैनिक समाचार पत्र<span className="brand-tagline-extra"> · सत्य का प्रहरी आपके हाथ</span></span>
+            </span>
+          </Link>
+          <SearchForm className="header-search" />
+          <button type="button" className="btn btn-light epaper-btn" onClick={onOpenEPaper} aria-haspopup="dialog">
+            <Newspaper size={19} aria-hidden="true" />
+            <span className="label-long">आज का ई-पेपर</span><span className="label-short">ई-पेपर</span>
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function CategoryNav() {
+  const listRef = useRef(null);
+  const { pathname } = useLocation();
+  // Keep the selected category visible when the list scrolls sideways on small screens.
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector('a.active');
+    if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+  }, [pathname]);
+  return (
+    <nav className="cat-nav" aria-label="श्रेणियाँ">
+      <div className="container cat-nav-inner" ref={listRef}>
+        {navItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className="cat-link">{item.label}</NavLink>)}
+      </div>
+    </nav>
+  );
 }
 
 function Ticker({ tickers }) {
-  const safeTickers = tickers.map((item) => typeof item === 'string' ? item : item?.text).filter(Boolean);
-  return <div className="ticker"><b>🔴 ब्रेकिंग</b><marquee>{safeTickers.join('   •   ')}</marquee></div>;
-}
-function Lead({ article, large }) {
-  if (!article?.id) return null;
+  const items = tickers.map((item) => (typeof item === 'string' ? item : item?.text)).filter(Boolean);
+  if (!items.length) return null;
+  const duration = Math.max(25, Math.round(items.join(' ').length * 0.22));
   return (
-    <Link to={`/article/${article.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-      <article className={`lead ${large ? 'large' : ''}`}>
-        <img src={article?.image_url || '/news-images/faridabad.svg'} alt={article?.title || SITE_NAME} />
-        <div>
-          <span>{article?.category}</span>
-          <h2>{article?.title}</h2>
-          <p>{article?.caption}</p>
-          <small>◷ {formatRelativeTime(getArticleTimestamp(article))} ➻ {article?.author}</small>
+    <div className="ticker" role="region" aria-label="ब्रेकिंग खबरें">
+      <div className="container ticker-inner">
+        <span className="ticker-badge">ब्रेकिंग</span>
+        <div className="ticker-track">
+          <div className="ticker-move" style={{ animationDuration: `${duration}s` }}>
+            {[0, 1].map((copy) => (
+              <span key={copy} className="ticker-group" aria-hidden={copy === 1 ? 'true' : undefined}>
+                {items.map((text, index) => <span key={index} className="ticker-item">{text}</span>)}
+              </span>
+            ))}
+          </div>
         </div>
-      </article>
-    </Link>
+      </div>
+    </div>
   );
 }
-function Card({ article, small }) {
-  if (!article?.id) return null;
+
+function TabBar({ onOpenEPaper, onOpenCategories }) {
+  const { pathname } = useLocation();
+  // Article pages show their own share bar in this spot.
+  if (pathname.startsWith('/article/')) return null;
   return (
-    <Link to={`/article/${article.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-      <article className={small ? 'small-card' : 'card'}>
-        <img src={article.image_url || '/news-images/faridabad.svg'} alt={article.title || SITE_NAME} loading="lazy" decoding="async" />
-        <div>
-          <h3>{article.title}</h3>
-          {article.caption ? <p className="caption">{article.caption}</p> : null}
-          <p className="category">{article.category}</p>
-        </div>
-      </article>
-    </Link>
+    <nav className="tab-bar" aria-label="मुख्य मेन्यू">
+      <NavLink to="/" end className="tab"><Home size={23} aria-hidden="true" /><span>होम</span></NavLink>
+      <button type="button" className={`tab ${pathname.startsWith('/category/') ? 'active' : ''}`} onClick={onOpenCategories} aria-haspopup="dialog">
+        <LayoutGrid size={23} aria-hidden="true" /><span>श्रेणियाँ</span>
+      </button>
+      <NavLink to="/videos" className="tab"><PlayCircle size={23} aria-hidden="true" /><span>वीडियो</span></NavLink>
+      <button type="button" className="tab" onClick={onOpenEPaper} aria-haspopup="dialog"><Newspaper size={23} aria-hidden="true" /><span>ई-पेपर</span></button>
+      <NavLink to="/search" className="tab"><Search size={23} aria-hidden="true" /><span>खोज</span></NavLink>
+    </nav>
   );
 }
+
+function CategorySheet({ onClose }) {
+  return (
+    <Dialog label="सभी श्रेणियाँ" onClose={onClose} overlayClassName="modal--sheet" className="sheet">
+      <div className="dialog-head">
+        <h2>सभी श्रेणियाँ</h2>
+        <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="बंद करें"><X size={22} aria-hidden="true" /></button>
+      </div>
+      <div className="sheet-grid">
+        {navItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className="sheet-item" onClick={onClose}>{item.label}</NavLink>)}
+      </div>
+    </Dialog>
+  );
+}
+
 function EPaperPopup({ epaper, onClose }) {
-  return <div className="modal"><div className="popup"><button className="close" onClick={onClose}><X /></button><h2>{epaper.title}</h2><img src={epaper.image_url || '/epaper-cover.svg'} /><a className="download" href={epaper.pdf_url || '#'}><Download /> PDF डाउनलोड करें</a></div></div>;
+  const hasPdf = epaper.pdf_url && epaper.pdf_url !== '#';
+  return (
+    <Dialog label="आज का ई-पेपर" onClose={onClose} className="popup">
+      <div className="dialog-head">
+        <div>
+          <span className="dialog-kicker">आज का ई-पेपर</span>
+          <h2>{epaper.title}</h2>
+        </div>
+        <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="बंद करें"><X size={22} aria-hidden="true" /></button>
+      </div>
+      <img className="popup-cover" src={epaper.image_url || '/epaper-cover.svg'} alt={`${epaper.title} का पहला पन्ना`} />
+      <div className="popup-actions">
+        {hasPdf ? <a className="btn btn-primary" href={epaper.pdf_url} target="_blank" rel="noopener noreferrer"><Download size={19} aria-hidden="true" /> PDF डाउनलोड करें</a> : null}
+        <button type="button" className="btn btn-outline" onClick={onClose}>बाद में पढ़ें</button>
+      </div>
+    </Dialog>
+  );
 }
+
 function Footer() {
-  return <footer><div><h2>सत्यजय टाइम्स</h2><p>सत्य का प्रहरी आपके हाथ</p></div><div><p><MapPin />5 आर-1 (प्रथम तल), HDFC बैंक B.K. चौक NIT, फरीदाबाद</p><p><Phone />+91 9643311765</p><p><Mail />sjtfaridabad@gmail.com</p><div className="socials">{socialLinks.map(([label, href, Icon]) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}><Icon /></a>)}</div></div></footer>;
+  return (
+    <footer className="site-footer">
+      <div className="container footer-inner">
+        <div className="footer-brand">
+          <img src={logo} alt="" width="56" height="56" />
+          <div>
+            <p className="footer-name">सत्यजय टाइम्स</p>
+            <p>हिंदी दैनिक समाचार पत्र · सत्य का प्रहरी आपके हाथ</p>
+          </div>
+        </div>
+        <div className="footer-col">
+          <h2>संपर्क</h2>
+          <p><MapPin size={18} aria-hidden="true" />5 आर-1 (प्रथम तल), HDFC बैंक B.K. चौक NIT, फरीदाबाद</p>
+          <p><a href={PHONE_LINK}><Phone size={18} aria-hidden="true" />{PHONE_DISPLAY}</a></p>
+          <p><a href={`mailto:${EMAIL}`}><Mail size={18} aria-hidden="true" />{EMAIL}</a></p>
+        </div>
+        <div className="footer-col">
+          <h2>हमसे जुड़ें</h2>
+          <SocialLinks size={18} labeled className="footer-social" />
+        </div>
+      </div>
+      <div className="container footer-bottom">© {new Date().getFullYear()} सत्यजय टाइम्स। सर्वाधिकार सुरक्षित।</div>
+    </footer>
+  );
 }
 
 createRoot(document.getElementById('root')).render(
