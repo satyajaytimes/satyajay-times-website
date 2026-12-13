@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronRight, Link2, MessageCircle, Share2, Type } from 'lucide-react';
+import { Check, ChevronRight, Link2, MessageCircle, Share2, Type } from 'lucide-react';
 import { ArticleSocialMetaHelmet } from '../components/SocialShareMeta';
 import VideoEmbed, { getArticleVideoUrl } from '../components/VideoEmbed';
 import { StorySection } from '../components/StoryCard';
@@ -10,8 +10,21 @@ import ManagedMeta from '../components/ManagedMeta';
 import { categoryPath, articleShareLinks } from '../../share-meta.mjs';
 import { SITE_ORIGIN } from '../lib/siteMeta';
 
-const TEXT_SIZES = ['', 'text-lg', 'text-xl'];
+const TEXT_SIZES = [
+  { className: '', label: 'सामान्य' },
+  { className: 'text-lg', label: 'बड़ा' },
+  { className: 'text-xl', label: 'सबसे बड़ा' },
+];
 const TEXT_SIZE_KEY = 'sjt_text_size';
+
+function savedTextSize() {
+  try {
+    const value = Number(localStorage.getItem(TEXT_SIZE_KEY));
+    return Number.isInteger(value) && value >= 0 && value < TEXT_SIZES.length ? value : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function initialArticle(id) {
   try {
@@ -22,12 +35,23 @@ function initialArticle(id) {
   }
 }
 
-function savedTextSize() {
+/** Copy text, falling back to the older copy command where the clipboard API is missing or blocked. */
+async function copyText(text) {
   try {
-    const value = Number(localStorage.getItem(TEXT_SIZE_KEY));
-    return value >= 0 && value < TEXT_SIZES.length ? value : 0;
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    return 0;
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(field);
+    field.select();
+    field.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    field.remove();
+    return ok;
   }
 }
 
@@ -39,8 +63,18 @@ export default function ArticleDetail() {
   const [loadError, setLoadError] = useState(false);
   const [relatedArticles, setRelatedArticles] = useState([]);
   const [copied, setCopied] = useState(false);
-  const [shareMessage, setShareMessage] = useState('');
+  const [toast, setToast] = useState(null);
   const [textSize, setTextSize] = useState(savedTextSize);
+  const toastTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  function showToast(text, ok, { markCopied = true } = {}) {
+    clearTimeout(toastTimer.current);
+    setToast({ text, ok, key: Date.now() });
+    setCopied(markCopied && ok);
+    toastTimer.current = setTimeout(() => { setToast(null); setCopied(false); }, ok ? 1500 : 3000);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +87,7 @@ export default function ArticleDetail() {
       setArticle(initial);
       setRelatedArticles([]);
       setCopied(false);
-      setShareMessage('');
+      setToast(null);
 
       try {
         const data = await getArticleById(id);
@@ -124,16 +158,8 @@ export default function ArticleDetail() {
   const canShare = typeof navigator.share === 'function';
 
   async function copyArticleLink() {
-    const url = shareLinks.canonical;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setShareMessage('खबर का लिंक कॉपी हो गया।');
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-      setShareMessage('लिंक कॉपी नहीं हो सका। ब्राउज़र के एड्रेस बार से लिंक कॉपी करें।');
-    }
+    if (await copyText(shareLinks.canonical)) showToast('लिंक कॉपी हो गया', true);
+    else showToast('लिंक कॉपी नहीं हो सका, एड्रेस बार से कॉपी करें', false);
   }
 
   async function shareArticle() {
@@ -145,14 +171,13 @@ export default function ArticleDetail() {
   }
 
   function changeTextSize() {
-    setTextSize((size) => {
-      const next = (size + 1) % TEXT_SIZES.length;
-      try { localStorage.setItem(TEXT_SIZE_KEY, String(next)); } catch { /* storage unavailable */ }
-      return next;
-    });
+    const next = (textSize + 1) % TEXT_SIZES.length;
+    setTextSize(next);
+    try { localStorage.setItem(TEXT_SIZE_KEY, String(next)); } catch { /* storage unavailable */ }
+    showToast(`अक्षर का आकार: ${TEXT_SIZES[next].label}`, true, { markCopied: false });
   }
 
-  const actions = { whatsapp: shareLinks.whatsapp, canShare, onShare: shareArticle, onCopy: copyArticleLink, copied, onTextSize: changeTextSize };
+  const actions = { whatsapp: shareLinks.whatsapp, canShare, onShare: shareArticle, onCopy: copyArticleLink, copied, onTextSize: changeTextSize, textSizeLabel: TEXT_SIZES[textSize].label };
 
   return (
     <>
@@ -178,12 +203,11 @@ export default function ArticleDetail() {
               </div>
             </div>
             <ShareActions {...actions} variant="inline" />
-            <p className="share-status" role="status">{shareMessage}</p>
           </header>
           <figure className="article-figure">
             <img src={article.image_url || '/news-images/faridabad.svg'} alt={article.title} fetchPriority="high" />
           </figure>
-          <div className={`article-body ${TEXT_SIZES[textSize]}`}>
+          <div className={`article-body ${TEXT_SIZES[textSize].className}`}>
             {videoUrl ? <VideoEmbed url={videoUrl} /> : null}
             {article.content ? <div className="article-content">{String(article.content).replace(/\r\n?/g, '\n').split(/\n{2,}/).filter((paragraph) => paragraph.trim()).map((paragraph, index) => <p key={index} style={{ whiteSpace: 'pre-line' }}>{paragraph}</p>)}</div> : null}
             {categoryUrl ? <p className="more-category"><Link to={categoryUrl} className="btn btn-soft">{article.category} की और खबरें पढ़ें <ChevronRight size={18} aria-hidden="true" /></Link></p> : null}
@@ -192,12 +216,19 @@ export default function ArticleDetail() {
         <StorySection title="संबंधित खबरें" articles={relatedArticles} className="related-news" />
       </div>
       <ShareActions {...actions} variant="bar" />
+      <div className="toast-region" role="status" aria-live="polite">
+        {toast ? (
+          <div key={toast.key} className={`toast ${toast.ok ? 'toast--ok' : 'toast--error'}`}>
+            {toast.ok ? <Check size={18} aria-hidden="true" /> : null}{toast.text}
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }
 
 /** Share controls: a labelled row under the byline, and a bar fixed to the bottom on phones. */
-function ShareActions({ variant, whatsapp, canShare, onShare, onCopy, copied, onTextSize }) {
+function ShareActions({ variant, whatsapp, canShare, onShare, onCopy, copied, onTextSize, textSizeLabel }) {
   const bar = variant === 'bar';
   return (
     <div className={bar ? 'share-bar' : 'article-actions'} role="group" aria-label="खबर शेयर करें">
@@ -209,11 +240,11 @@ function ShareActions({ variant, whatsapp, canShare, onShare, onCopy, copied, on
           <Share2 size={19} aria-hidden="true" />{bar ? null : 'शेयर करें'}
         </button>
       ) : null}
-      <button type="button" className={bar ? 'icon-btn btn-outline' : 'btn btn-outline'} onClick={onCopy} aria-label={bar ? (copied ? 'लिंक कॉपी हो गया' : 'लिंक कॉपी करें') : undefined}>
-        <Link2 size={19} aria-hidden="true" />{bar ? null : copied ? 'लिंक कॉपी हो गया' : 'लिंक कॉपी करें'}
+      <button type="button" className={`${bar ? 'icon-btn' : 'btn'} btn-outline copy-btn${copied ? ' is-copied' : ''}`} onClick={onCopy} aria-label={bar ? 'लिंक कॉपी करें' : undefined}>
+        {copied ? <Check size={19} aria-hidden="true" /> : <Link2 size={19} aria-hidden="true" />}{bar ? null : copied ? 'कॉपी हो गया' : 'लिंक कॉपी करें'}
       </button>
-      <button type="button" className={bar ? 'icon-btn btn-outline' : 'btn btn-outline'} onClick={onTextSize} aria-label="अक्षर का आकार बदलें">
-        <Type size={19} aria-hidden="true" />{bar ? null : 'अक्षर का आकार'}
+      <button type="button" className={`${bar ? 'icon-btn' : 'btn'} btn-outline`} onClick={onTextSize} aria-label={`अक्षर का आकार बदलें (अभी: ${textSizeLabel})`}>
+        <Type size={19} aria-hidden="true" />{bar ? null : `अक्षर: ${textSizeLabel}`}
       </button>
     </div>
   );

@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Download, Facebook, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Twitter, X, Youtube } from 'lucide-react';
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Download, EllipsisVertical, Facebook, Headset, Home, Instagram, LayoutGrid, Mail, MapPin, Newspaper, Phone, PlayCircle, Search, Share, Twitter, X, Youtube } from 'lucide-react';
 import ProtectedRoute from './components/ProtectedRoute';
 import { getPublishedArticles, getEPapers, getTicker } from './lib/api';
 import Login from './pages/Login';
@@ -17,12 +18,15 @@ import { searchArticles } from './lib/search';
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './lib/siteMeta';
 import { formatWeatherLabel, useWeather } from './lib/weather';
 import { initializeWebPush } from './lib/webPush.mjs';
+import { installPlatform, useInstall } from './lib/install';
 import './style.css';
 
 const logo = '/satyajay-logo.jpg';
 const PHONE_DISPLAY = '+91 96433 11765';
 const PHONE_LINK = 'tel:+919643311765';
 const EMAIL = 'sjtfaridabad@gmail.com';
+const ADDRESS = '5 आर-1 (प्रथम तल), HDFC बैंक B.K. चौक NIT, फरीदाबाद';
+const MAP_LINK = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('HDFC Bank BK Chowk NIT Faridabad')}`;
 const PAGE_SIZE = 12;
 
 const defaultEPaper = { title: 'आज का अखबार', issue_date: '', image_url: '/epaper-cover.svg', pdf_url: '#', is_active: true };
@@ -54,6 +58,9 @@ const HOME_SECTIONS = ['फरीदाबाद', 'हरियाणा', 'र
 function AppShell() {
   const [popup, setPopup] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const install = useInstall();
   const [epaper, setEPaper] = useState(defaultEPaper);
   // null while loading, so pages show placeholders instead of sample stories.
   const [siteArticles, setSiteArticles] = useState(null);
@@ -106,6 +113,18 @@ function AppShell() {
     setPopup(false);
   }
 
+  async function startInstall() {
+    // Use the browser's own install prompt when it offers one; otherwise show the steps.
+    if (install.canPrompt) await install.prompt();
+    else setInstallHelpOpen(true);
+  }
+
+  function openSearch() {
+    // Render the panel and focus its box inside the tap itself, so phones open the keyboard.
+    flushSync(() => setSearchOpen(true));
+    document.getElementById('search-sheet-input')?.focus();
+  }
+
   const latest = siteArticles ? siteArticles.slice(0, 8) : null;
   const isArticle = useLocation().pathname.startsWith('/article/');
 
@@ -113,10 +132,11 @@ function AppShell() {
     <>
       <a className="skip-link" href="#main">मुख्य सामग्री पर जाएँ</a>
       <AppShellOtherRoutesMetaHelmet />
-      <Header today={today} weatherLabel={weatherLabel} onOpenEPaper={() => setPopup(true)} />
+      <ScrollToTop />
+      <Header today={today} weatherLabel={weatherLabel} onOpenEPaper={() => setPopup(true)} onInstall={install.installed ? null : startInstall} />
       <CategoryNav />
       <Ticker tickers={tickers} />
-      {isArticle ? null : <div className="container mobile-dateline"><span>{today}</span><span>{weatherLabel}</span></div>}
+      {isArticle ? null : <MobileInfo today={today} weatherLabel={weatherLabel} />}
       <main id="main" className="site-main">
         <Routes>
           <Route path="/" element={<HomePage articles={siteArticles} failed={articlesFailed} />} />
@@ -128,8 +148,10 @@ function AppShell() {
         </Routes>
       </main>
       <Footer />
-      <TabBar onOpenEPaper={() => setPopup(true)} onOpenCategories={() => setCategoriesOpen(true)} />
+      <TabBar onOpenEPaper={() => setPopup(true)} onOpenCategories={() => setCategoriesOpen(true)} onOpenSearch={openSearch} />
       {categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}
+      {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
+      {installHelpOpen && <InstallHelp onClose={() => setInstallHelpOpen(false)} />}
       {popup && <EPaperPopup epaper={epaper} onClose={closeEPaper} />}
     </>
   );
@@ -317,18 +339,21 @@ function SearchPage({ articles, latest }) {
 
 /* ---------- Shell parts ---------- */
 
-function SearchForm({ initial = '', className = '', autoFocus = false }) {
+function SearchForm({ initial = '', className = '', autoFocus = false, inputId, onDone }) {
   const navigate = useNavigate();
   const [value, setValue] = useState(initial);
   function submit(event) {
     event.preventDefault();
     const trimmed = value.trim();
-    if (trimmed) navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+    if (!trimmed) return;
+    navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+    onDone?.();
   }
   return (
     <form className={`search-box ${className}`} role="search" onSubmit={submit}>
       <Search size={19} aria-hidden="true" />
       <input
+        id={inputId}
         type="search"
         value={value}
         onChange={(event) => setValue(event.target.value)}
@@ -346,7 +371,7 @@ function SocialLinks({ size = 20, labeled = false, className = '' }) {
   return (
     <div className={`social-links ${className}`}>
       {socialLinks.map(([label, href, Icon]) => (
-        <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={labeled ? undefined : label} className="social-link">
+        <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={labeled ? undefined : label} className="social-link" data-network={label.toLowerCase()}>
           <Icon size={size} aria-hidden="true" />
           {labeled ? <span>{label}</span> : null}
         </a>
@@ -355,7 +380,7 @@ function SocialLinks({ size = 20, labeled = false, className = '' }) {
   );
 }
 
-function Header({ today, weatherLabel, onOpenEPaper }) {
+function Header({ today, weatherLabel, onOpenEPaper, onInstall }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isArticle = pathname.startsWith('/article/');
@@ -377,7 +402,7 @@ function Header({ today, weatherLabel, onOpenEPaper }) {
         </div>
       </div>
       <div className="masthead">
-        <div className="container masthead-inner">
+        <div className={`container masthead-inner${onInstall ? ' has-install' : ''}${isArticle ? ' is-article' : ''}`}>
           {isArticle ? (
             <button type="button" className="icon-btn back-btn" onClick={goBack} aria-label="पिछले पेज पर जाएँ"><ChevronLeft size={26} aria-hidden="true" /></button>
           ) : null}
@@ -389,6 +414,13 @@ function Header({ today, weatherLabel, onOpenEPaper }) {
             </span>
           </Link>
           <SearchForm className="header-search" />
+          {onInstall ? (
+            <button type="button" className="btn btn-light app-btn" onClick={onInstall}>
+              <Download size={18} aria-hidden="true" />
+              <span className="label-long">ऐप डाउनलोड करें</span><span className="label-short">ऐप डाउनलोड</span>
+            </button>
+          ) : null}
+          <ContactMenu />
           <button type="button" className="btn btn-light epaper-btn" onClick={onOpenEPaper} aria-haspopup="dialog">
             <Newspaper size={19} aria-hidden="true" />
             <span className="label-long">आज का ई-पेपर</span><span className="label-short">ई-पेपर</span>
@@ -439,7 +471,7 @@ function Ticker({ tickers }) {
   );
 }
 
-function TabBar({ onOpenEPaper, onOpenCategories }) {
+function TabBar({ onOpenEPaper, onOpenCategories, onOpenSearch }) {
   const { pathname } = useLocation();
   // Article pages show their own share bar in this spot.
   if (pathname.startsWith('/article/')) return null;
@@ -451,8 +483,145 @@ function TabBar({ onOpenEPaper, onOpenCategories }) {
       </button>
       <NavLink to="/videos" className="tab"><PlayCircle size={23} aria-hidden="true" /><span>वीडियो</span></NavLink>
       <button type="button" className="tab" onClick={onOpenEPaper} aria-haspopup="dialog"><Newspaper size={23} aria-hidden="true" /><span>ई-पेपर</span></button>
-      <NavLink to="/search" className="tab"><Search size={23} aria-hidden="true" /><span>खोज</span></NavLink>
+      <button type="button" className={`tab${pathname === '/search' ? ' active' : ''}`} onClick={onOpenSearch} aria-haspopup="dialog">
+        <Search size={23} aria-hidden="true" /><span>खोज</span>
+      </button>
     </nav>
+  );
+}
+
+/** "संपर्क करें" button in the header; opens a small menu with call, email, address and social links. */
+function ContactMenu() {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        wrapRef.current?.querySelector('.contact-btn')?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const close = () => setOpen(false);
+
+  return (
+    <div className="contact-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`btn btn-light app-btn contact-btn${open ? ' is-open' : ''}`}
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="contact-menu"
+      >
+        <Headset size={18} aria-hidden="true" />
+        <span className="contact-label">संपर्क करें</span>
+      </button>
+      {/* Catches the tap outside the menu so it only closes the menu and doesn't open a story. */}
+      {open ? <div className="contact-backdrop" onClick={close} aria-hidden="true" /> : null}
+      {open ? (
+        <div id="contact-menu" className="contact-menu" role="region" aria-label="संपर्क करें">
+          <a href={PHONE_LINK} className="contact-row" onClick={close}>
+            <span className="contact-icon contact-icon--call"><Phone size={18} aria-hidden="true" /></span>
+            <span><b>कॉल करें</b><small>{PHONE_DISPLAY}</small></span>
+          </a>
+          <a href={`mailto:${EMAIL}`} className="contact-row" onClick={close}>
+            <span className="contact-icon"><Mail size={18} aria-hidden="true" /></span>
+            <span><b>ईमेल भेजें</b><small>{EMAIL}</small></span>
+          </a>
+          <a href={MAP_LINK} target="_blank" rel="noreferrer" className="contact-row" onClick={close}>
+            <span className="contact-icon"><MapPin size={18} aria-hidden="true" /></span>
+            <span><b>पता</b><small>{ADDRESS}</small></span>
+          </a>
+          <div className="contact-sep" />
+          <p className="contact-follow">हमें फ़ॉलो करें</p>
+          <SocialLinks size={19} className="contact-social" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
+  // A new page starts at the top; Back keeps the browser's saved position.
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, search, navigationType]);
+  return null;
+}
+
+/** Date and weather on phones and tablets (desktop has the top strip). */
+function MobileInfo({ today, weatherLabel }) {
+  return (
+    <div className="container mobile-info">
+      <div className="mobile-dateline"><span>{today}</span><span>{weatherLabel}</span></div>
+    </div>
+  );
+}
+
+function SearchSheet({ onClose }) {
+  return (
+    <Dialog label="खबरें खोजें" onClose={onClose} overlayClassName="modal--top" className="search-sheet" focusSelector="#search-sheet-input">
+      <div className="dialog-head">
+        <h2>खबरें खोजें</h2>
+        <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="बंद करें"><X size={22} aria-hidden="true" /></button>
+      </div>
+      <SearchForm inputId="search-sheet-input" className="sheet-search" onDone={onClose} />
+      <p className="sheet-hint">या कोई श्रेणी चुनें</p>
+      <div className="sheet-chips">
+        {navItems.slice(1).map((item) => <Link key={item.to} to={item.to} className="cat-link" onClick={onClose}>{item.label}</Link>)}
+      </div>
+    </Dialog>
+  );
+}
+
+function InstallHelp({ onClose }) {
+  const platform = installPlatform();
+  const steps = {
+    ios: [
+      <>Safari में नीचे <b>शेयर</b> बटन <Share size={17} aria-label="शेयर" className="inline-icon" /> दबाएँ</>,
+      <>सूची में <b>“Add to Home Screen”</b> / <b>“होम स्क्रीन में जोड़ें”</b> चुनें</>,
+      <>ऊपर दाईं ओर <b>Add / जोड़ें</b> दबाएँ</>,
+    ],
+    'in-app': [
+      <>ऊपर दाईं ओर <b>⋮</b> या <b>…</b> मेन्यू दबाएँ</>,
+      <><b>“ब्राउज़र में खोलें”</b> / <b>“Open in Chrome”</b> चुनें</>,
+      <>वहाँ यह पेज खुलने पर फिर से <b>ऐप डाउनलोड</b> दबाएँ</>,
+    ],
+    other: [
+      <>ब्राउज़र में ऊपर दाईं ओर <b>मेन्यू</b> <EllipsisVertical size={17} aria-label="मेन्यू" className="inline-icon" /> दबाएँ</>,
+      <><b>“ऐप इंस्टॉल करें”</b> / <b>“Add to Home screen”</b> चुनें</>,
+      <><b>इंस्टॉल</b> दबाकर पुष्टि करें</>,
+    ],
+  }[platform];
+  return (
+    <Dialog label="ऐप डाउनलोड करें" onClose={onClose} className="popup install-help">
+      <div className="dialog-head">
+        <div>
+          <span className="dialog-kicker">मुफ़्त · प्ले स्टोर की ज़रूरत नहीं</span>
+          <h2>सत्यजय टाइम्स ऐप डाउनलोड करें</h2>
+        </div>
+        <button type="button" className="icon-btn dialog-close" onClick={onClose} aria-label="बंद करें"><X size={22} aria-hidden="true" /></button>
+      </div>
+      <div className="install-app">
+        <img src="/icon-192.png" alt="" width="56" height="56" />
+        <div><b>सत्यजय टाइम्स</b><span>होम स्क्रीन से एक टैप में ताज़ा खबरें</span></div>
+      </div>
+      <ol className="install-steps">
+        {steps.map((step, index) => <li key={index}><span className="step-num" aria-hidden="true">{index + 1}</span><span>{step}</span></li>)}
+      </ol>
+    </Dialog>
   );
 }
 
@@ -503,7 +672,7 @@ function Footer() {
         </div>
         <div className="footer-col">
           <h2>संपर्क</h2>
-          <p><MapPin size={18} aria-hidden="true" />5 आर-1 (प्रथम तल), HDFC बैंक B.K. चौक NIT, फरीदाबाद</p>
+          <p><MapPin size={18} aria-hidden="true" />{ADDRESS}</p>
           <p><a href={PHONE_LINK}><Phone size={18} aria-hidden="true" />{PHONE_DISPLAY}</a></p>
           <p><a href={`mailto:${EMAIL}`}><Mail size={18} aria-hidden="true" />{EMAIL}</a></p>
         </div>

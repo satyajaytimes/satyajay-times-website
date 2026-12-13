@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
  * Accessible pop-up: closes on Escape or a tap outside, stops the page behind
  * from scrolling, and returns focus to the button that opened it.
  */
-export default function Dialog({ label, onClose, className = '', overlayClassName = '', children }) {
+export default function Dialog({ label, onClose, className = '', overlayClassName = '', focusSelector, children }) {
   const panelRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -15,7 +15,8 @@ export default function Dialog({ label, onClose, className = '', overlayClassNam
     document.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    panelRef.current?.querySelector('button, a[href]')?.focus();
+    const panel = panelRef.current;
+    (focusSelector && panel?.querySelector(focusSelector) || panel?.querySelector('button, a[href]'))?.focus();
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;

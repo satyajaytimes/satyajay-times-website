@@ -202,6 +202,8 @@ function buildShareHeadTags({ title, description, canonical, image, type, publis
     <meta name="theme-color" content="#c0392b" />
     <link rel="icon" type="image/png" sizes="512x512" href="${e(absoluteUrl(DEFAULT_SITE_ORIGIN, '/favicon-512.png'))}" />
     <link rel="apple-touch-icon" href="${e(absoluteUrl(DEFAULT_SITE_ORIGIN, '/favicon-512.png'))}" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="${e(SITE_NAME)}" />
     <link rel="canonical" href="${e(canonical)}" />
     <meta property="og:title" content="${e(title)}" />
     <meta property="og:description" content="${e(description)}" />
