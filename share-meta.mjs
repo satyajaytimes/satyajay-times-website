@@ -31,7 +31,9 @@ const APP_LINK_METADATA = {
   title: `${SITE_NAME} ऐप डाउनलोड करें`,
   description: 'फरीदाबाद, हरियाणा और देश-दुनिया की ताज़ा खबरें अब एक टैप में। मुफ़्त ऐप, प्ले स्टोर की ज़रूरत नहीं।',
   robots: 'noindex, follow',
-  image: '/icon-512.png',
+  image: '/app-share.jpg',
+  imageWidth: 1200,
+  imageHeight: 630,
 };
 
 export function sectionMetadata(pathname) {
@@ -191,7 +193,7 @@ function buildGoogleBasicSubscriptionsTags() {
     </script>`;
 }
 
-function buildShareHeadTags({ title, description, canonical, image, type, publishedTime, modifiedTime, article, robots = 'index, follow, max-image-preview:large' }) {
+function buildShareHeadTags({ title, description, canonical, image, imageWidth, imageHeight, type, publishedTime, modifiedTime, article, robots = 'index, follow, max-image-preview:large' }) {
   const e = escapeHtml;
 
   const articleDateTags = type === 'article' && publishedTime
@@ -217,7 +219,9 @@ function buildShareHeadTags({ title, description, canonical, image, type, publis
     <link rel="canonical" href="${e(canonical)}" />
     <meta property="og:title" content="${e(title)}" />
     <meta property="og:description" content="${e(description)}" />
-    <meta property="og:image" content="${e(image)}" />
+    <meta property="og:image" content="${e(image)}" />${imageWidth && imageHeight ? `
+    <meta property="og:image:width" content="${e(imageWidth)}" />
+    <meta property="og:image:height" content="${e(imageHeight)}" />` : ''}
     <meta property="og:url" content="${e(canonical)}" />
     <meta property="og:type" content="${e(type)}" />${articleDateTags}
     <meta property="og:site_name" content="${e(SITE_NAME)}" />

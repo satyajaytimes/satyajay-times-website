@@ -39,6 +39,7 @@ test('/app link has its own share preview and stays out of search results', () =
   assert.match(sectionMetadata('/app').title, /ऐप डाउनलोड करें/);
   const tags = buildSectionHeadTags({ siteOrigin: 'https://satyajaytimes.com', pathname: '/app' });
   assert.match(tags, /name="robots" content="noindex, follow"/);
-  assert.match(tags, /property="og:image" content="https:\/\/satyajaytimes.com\/icon-512.png"/);
+  assert.match(tags, /property="og:image" content="https:\/\/satyajaytimes.com\/app-share.jpg"/);
+  assert.match(tags, /property="og:image:width" content="1200"/);
   assert.equal(sectionMetadata('/category/haryana').robots, undefined);
 });
